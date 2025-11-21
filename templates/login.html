@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大连交通大学教务登录</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .login-card {
+            background: white;
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 12px 28px rgba(0,0,0,0.18);
+            width: 100%;
+            max-width: 420px;
+            border-top: 5px solid #0d6efd;
+        }
+        .captcha-img {
+            cursor: pointer;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            height: 38px;
+        }
+        .error-message {
+            color: #dc3545;
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+        }
+        .success-message {
+            color: #28a745;
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+        }
+        .form-control.error {
+            border-color: #dc3545;
+        }
+        .form-control.success {
+            border-color: #28a745;
+        }
+        .brand-title {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .brand-icon {
+            background: #0d6efd;
+            color: #fff;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <div class="brand-title mb-3">
+            <div class="brand-icon">学</div>
+            <h4 class="fw-bold text-primary m-0">教务系统助手</h4>
+        </div>
+        <form id="loginForm">
+            <div class="mb-3">
+                <label class="form-label">学号</label>
+                <input type="text" class="form-control" id="username" required placeholder="请输入学号">
+                <div id="username-error" class="error-message"></div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">密码</label>
+                <div class="input-group">
+                    <input type="password" class="form-control" id="password" required placeholder="请输入密码">
+                    <button class="btn btn-outline-secondary" type="button" id="togglePassword">显示</button>
+                </div>
+                <div id="password-error" class="error-message"></div>
+            </div>
+            <div class="mb-4">
+                <label class="form-label">验证码</label>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="captcha" required placeholder="区分大小写">
+                    <img src="/api/captcha" class="captcha-img ms-2" id="captchaImg" title="点击刷新">
+                </div>
+                <div id="captcha-error" class="error-message"></div>
+            </div>
+            <div class="d-grid">
+                <button type="submit" class="btn btn-primary btn-lg" id="loginBtn">登 录</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 自定义模态框 -->
+    <div class="modal fade" id="messageModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalTitle">提示</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="modalBody">
+                    <!-- 消息内容将在这里显示 -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">确定</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 显示/隐藏密码
+        document.getElementById('togglePassword').onclick = function() {
+            const pwd = document.getElementById('password');
+            const isText = pwd.type === 'text';
+            pwd.type = isText ? 'password' : 'text';
+            this.textContent = isText ? '显示' : '隐藏';
+        };
+
+        // 点击刷新验证码
+        document.getElementById('captchaImg').onclick = function() {
+            this.src = '/api/captcha?t=' + new Date().getTime();
+            // 清除验证码错误信息
+            document.getElementById('captcha-error').textContent = '';
+            // 移除错误样式
+            document.getElementById('captcha').classList.remove('error');
+        };
+
+        // 显示错误信息的函数
+        function showError(elementId, message) {
+            const errorElement = document.getElementById(elementId);
+            errorElement.textContent = message;
+            // 为对应的输入框添加错误样式
+            const inputId = elementId.replace('-error', '');
+            document.getElementById(inputId).classList.add('error');
+        }
+
+        // 清除错误信息的函数
+        function clearError(elementId) {
+            const errorElement = document.getElementById(elementId);
+            errorElement.textContent = '';
+            // 移除对应的输入框错误样式
+            const inputId = elementId.replace('-error', '');
+            document.getElementById(inputId).classList.remove('error');
+        }
+
+        // 清除所有错误信息
+        function clearAllErrors() {
+            clearError('username-error');
+            clearError('password-error');
+            clearError('captcha-error');
+        }
+
+        // 显示自定义模态框
+        function showModal(title, message) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalBody').textContent = message;
+            const modal = new bootstrap.Modal(document.getElementById('messageModal'));
+            modal.show();
+        }
+
+        // 验证输入数据
+        function validateInputs(username, password, captcha) {
+            // 清除所有之前的错误
+            clearAllErrors();
+
+            let isValid = true;
+
+            // 验证学号（简单验证，至少3位数字）
+            if (!username || username.trim().length < 3) {
+                showError('username-error', '请输入有效的学号');
+                // 弹出统一错误提示
+                showModal('账号或者密码错误', '账号或者密码错误');
+                isValid = false;
+            }
+
+            // 验证密码（至少6位）
+            if (!password || password.trim().length < 6) {
+                showError('password-error', '密码至少6位');
+                // 弹出统一错误提示
+                showModal('账号或者密码错误', '账号或者密码错误');
+                isValid = false;
+            }
+
+            // 验证验证码（至少4位）
+            if (!captcha || captcha.trim().length < 4) {
+                showError('captcha-error', '请输入验证码');
+                isValid = false;
+            }
+
+            return isValid;
+        }
+
+        // 登录逻辑
+        document.getElementById('loginForm').onsubmit = async function(e) {
+            e.preventDefault();
+            const btn = document.getElementById('loginBtn');
+            const originalText = btn.innerText;
+            btn.disabled = true;
+            btn.innerText = "登录中...";
+
+            // 获取表单数据
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const captcha = document.getElementById('captcha').value.trim();
+
+            // 验证输入
+            if (!validateInputs(username, password, captcha)) {
+                btn.disabled = false;
+                btn.innerText = originalText;
+                return;
+            }
+
+            const data = {
+                username: username,
+                password: password,
+                captcha: captcha
+            };
+
+            try {
+                const response = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(data)
+                });
+
+                // 检查HTTP响应状态
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+
+                if (result.success) {
+                    // 登录成功
+                    showModal('登录成功', '登录成功，正在跳转...');
+                    setTimeout(() => {
+                        window.location.href = '/dashboard';
+                    }, 1500);
+                } else {
+                    // 登录失败，根据错误类型显示不同提示
+                    if (result.message && result.message.includes('验证码')) {
+                        // 验证码错误，刷新验证码
+                        document.getElementById('captchaImg').click();
+                        document.getElementById('captcha').value = '';
+                        document.getElementById('captcha').focus();
+                        showModal('验证码错误', result.message);
+                    } else if (result.message && (result.message.includes('密码') || result.message.includes('用户') || result.message.includes('账号'))) {
+                        // 账号或密码错误统一提示
+                        showModal('账号或者密码错误', '账号或者密码错误');
+                        // 清空密码和验证码，聚焦到密码框
+                        document.getElementById('password').value = '';
+                        document.getElementById('captcha').value = '';
+                        document.getElementById('password').focus();
+                    } else {
+                        // 其他错误
+                        showModal('登录失败', result.message || '登录失败，请重试');
+                    }
+                }
+            } catch (err) {
+                // 网络错误或其他异常
+                showModal('网络错误', '网络连接失败，请检查网络后重试');
+                console.error('登录错误:', err);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = originalText;
+            }
+        };
+    </script>
+</body>
+</html>

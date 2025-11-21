@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的教务中心</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root { --primary-color: #4e73df; --secondary-bg: #f8f9fc; }
+        body { background-color: var(--secondary-bg); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .sidebar { height: 100vh; position: fixed; top: 0; left: 0; width: 250px; background: linear-gradient(180deg, #4e73df 10%, #224abe 100%); color: white; padding-top: 20px; box-shadow: 2px 0 10px rgba(0,0,0,0.1); }
+        .sidebar .nav-link { color: rgba(255,255,255,0.8); margin: 10px 15px; border-radius: 10px; transition: 0.3s; }
+        .sidebar .nav-link:hover, .sidebar .nav-link.active { background-color: rgba(255,255,255,0.2); color: white; font-weight: bold; }
+        .sidebar i { width: 25px; text-align: center; margin-right: 10px; }
+        .main-content { margin-left: 250px; padding: 30px; }
+        .filter-card { background: white; border-radius: 15px; padding: 20px; margin-bottom: 25px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        .data-card { background: white; border-radius: 15px; border: none; box-shadow: 0 5px 15px rgba(0,0,0,0.05); overflow: hidden; }
+        .table thead th { background-color: #f1f3f9; color: #5a5c69; border-bottom: 2px solid #e3e6f0; font-weight: 600; padding: 15px; }
+        .table tbody td { padding: 15px; vertical-align: middle; border-bottom: 1px solid #e3e6f0; }
+        .table-hover tbody tr:hover { background-color: #f8f9fc; }
+        .loading-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); display: flex; justify-content: center; align-items: center; z-index: 10; display: none; }
+        .table td { max-width: 400px; word-wrap: break-word; white-space: pre-wrap; }
+        
+        /* 课表样式优化 */
+        .schedule-group { margin-bottom: 12px; padding: 12px; background-color: #f8f9fa; border-radius: 6px; border-left: 3px solid var(--primary-color); transition: all 0.2s ease; }
+        .schedule-group:hover { background-color: #f0f0f0; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .group-title { font-weight: 600; color: var(--primary-color); margin-bottom: 10px; font-size: 1.05rem; }
+        .time-slot { font-weight: 500; color: #4e73df; background-color: #e7ebf7; padding: 4px 10px; border-radius: 4px; border-left: 2px solid var(--primary-color); margin-right: 5px; display: inline-block; }
+        .location { font-weight: 500; color: #28a745; background-color: #d4edda; padding: 3px 8px; border-radius: 4px; border-left: 2px solid #28a745; margin-left: 5px; display: inline-block; min-width: 50px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar d-flex flex-column">
+    <div class="text-center mb-4"><h4 class="fw-bold"><i class="fa-solid fa-graduation-cap"></i> 教务助手</h4></div>
+    <ul class="nav flex-column">
+        <li class="nav-item">
+            <a class="nav-link active" href="#" onclick="switchTab('schedule', this)">
+                <i class="fa-regular fa-calendar-days"></i> 我的课表
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="/timetable">
+                <i class="fa-solid fa-table-cells"></i> 可视化课表
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="#" onclick="switchTab('score', this)">
+                <i class="fa-solid fa-chart-line"></i> 成绩查询
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="#" onclick="switchTab('exam', this)">
+                <i class="fa-solid fa-pencil"></i> 考试安排
+            </a>
+        </li>
+    </ul>
+    <div class="mt-auto p-3">
+        <a href="/" class="btn btn-outline-light w-100 rounded-pill"><i class="fa-solid fa-right-from-bracket"></i> 退出登录</a>
+    </div>
+</div>
+
+<div class="main-content">
+    <div class="filter-card d-flex justify-content-between align-items-center">
+        <h5 class="m-0 fw-bold text-secondary" id="page-title">本学期课表</h5>
+        
+        <!-- 动态工具栏容器 -->
+        <div id="filters-container">
+            
+            <!-- 1. 常规筛选（课表、成绩用） -->
+            <div id="regular-filters" class="d-flex gap-2">
+                <select class="form-select" id="yearSelect" style="width: 200px;">
+                    <option selected disabled>加载学年中...</option>
+                </select>
+                <select class="form-select" id="termSelect" style="width: 120px;">
+                    <option selected disabled>学期</option>
+                </select>
+                <button class="btn btn-primary px-4" onclick="fetchData()"><i class="fa-solid fa-filter"></i> 查询</button>
+            </div>
+
+            <!-- 2. 考试专用提示（无下拉框） -->
+            <div id="exam-filters" class="d-flex gap-2 align-items-center" style="display: none !important;">
+                <span class="text-muted me-2"><i class="fa-solid fa-info-circle"></i> 考试安排为全量数据</span>
+                <button class="btn btn-success px-4" onclick="fetchData()"><i class="fa-solid fa-rotate"></i> 刷新列表</button>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="data-card position-relative" style="min-height: 400px;">
+        <div class="loading-overlay" id="loading">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+        <div class="table-responsive" id="table-container">
+            <div class="text-center text-muted py-5">
+                <i class="fa-regular fa-paper-plane fa-3x mb-3"></i>
+                <p>请选择学期并点击查询按钮</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentType = 'schedule';
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        // 加载选项
+        try {
+            const resp = await fetch('/api/options');
+            const data = await resp.json();
+
+            const yearSelect = document.getElementById('yearSelect');
+            const termSelect = document.getElementById('termSelect');
+
+            if (data.years && data.years.length) {
+                yearSelect.innerHTML = '';
+                data.years.forEach(y => yearSelect.add(new Option(y.text, y.value, y.selected, y.selected)));
+            }
+            if (data.terms && data.terms.length) {
+                termSelect.innerHTML = '';
+                data.terms.forEach(t => termSelect.add(new Option(t.text, t.value, t.selected, t.selected)));
+            }
+
+            // 默认加载一次课表
+            fetchData();
+
+        } catch (e) {
+            console.error("Options error", e);
+        }
+    });
+
+    function switchTab(type, element) {
+        // 1. 切换激活状态
+        document.querySelectorAll('.sidebar .nav-link').forEach(el => el.classList.remove('active'));
+        element.classList.add('active');
+        currentType = type;
+
+        // 2. 更改标题
+        const titles = {'schedule': '我的课表', 'score': '成绩查询', 'exam': '全部考试安排'};
+        document.getElementById('page-title').innerText = titles[type];
+
+        // 3. 切换筛选区 UI
+        const regularFilters = document.getElementById('regular-filters');
+        const examFilters = document.getElementById('exam-filters');
+
+        if (type === 'exam') {
+            regularFilters.style.setProperty('display', 'none', 'important');
+            examFilters.style.setProperty('display', 'flex', 'important');
+            // 考试页面自动加载
+            fetchData();
+        } else {
+            regularFilters.style.display = 'flex';
+            examFilters.style.setProperty('display', 'none', 'important');
+            // 课表成绩清空显示，等待用户点击查询（或者你可以选择自动查）
+            document.getElementById('table-container').innerHTML = 
+                `<div class="text-center text-muted py-5"><i class="fa-regular fa-paper-plane fa-3x mb-3"></i><p>请点击查询按钮获取数据</p></div>`;
+        }
+    }
+
+    async function fetchData() {
+        const container = document.getElementById('table-container');
+        const loading = document.getElementById('loading');
+        
+        let payload = {};
+
+        // 只有非考试类型才校验 Year/Term
+        if (currentType !== 'exam') {
+            const year = document.getElementById('yearSelect').value;
+            const term = document.getElementById('termSelect').value;
+            if (!year || !term || year === "加载学年中..." || term === "学期") {
+                return; // 等待加载
+            }
+            payload = { year, term };
+        }
+
+        loading.style.display = 'flex';
+
+        try {
+            const resp = await fetch(`/api/query/${currentType}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            const res = await resp.json();
+
+            if (res.error) {
+                container.innerHTML = `<div class="alert alert-warning m-4 text-center">${res.error}</div>`;
+            } else {
+                renderTable(res);
+            }
+        } catch (e) {
+            container.innerHTML = `<div class="alert alert-danger m-4">请求失败: ${e}</div>`;
+        } finally {
+            loading.style.display = 'none';
+        }
+    }
+
+    function renderTable(data) {
+        const container = document.getElementById('table-container');
+
+        if (!data.data || data.data.length === 0) {
+            container.innerHTML = `<div class="text-center py-5 text-muted">当前学期暂无数据</div>`;
+            return;
+        }
+
+        let headers = (data.headers || []).slice();
+        if (currentType === 'schedule') {
+            const exclude = ['课程号', '课程序号', '考核方式', '考试性质', '是否缓考', '教材', '教学记录'];
+            headers = headers.filter(h => !exclude.some(ex => (h + '').includes(ex)));
+            const hasCombined = headers.find(h => (h + '').includes('上课时间、地点'));
+            if (!hasCombined) {
+                const tk = headers.find(h => (h + '').includes('上课时间'));
+                const pk = headers.find(h => (h + '').includes('地点'));
+                if (tk || pk) {
+                    headers = headers.filter(h => h !== tk && h !== pk);
+                    headers.push((tk && pk) ? (tk + '、' + pk) : (tk || pk || '上课时间、地点'));
+                }
+            }
+            if (!headers.find(h => (h + '') === '备注')) {
+                headers.push('备注');
+            }
+        }
+
+        let rows = data.data || [];
+        if (currentType === 'schedule') {
+            if (typeof groupScheduleRows === 'function') {
+                rows = groupScheduleRows(rows, headers);
+            }
+        }
+        // 如果是考试，可以简单尝试按日期排序（如果列名包含"时间"）
+        if (currentType === 'exam') {
+            const timeKey = headers.find(h => h.includes('时间'));
+            if (timeKey) {
+                rows.sort((a, b) => {
+                    const ta = a[timeKey] || '';
+                    const tb = b[timeKey] || '';
+                    // 简单的字符串降序，让最近的日期排前面
+                    return tb.localeCompare(ta);
+                });
+            }
+        }
+        // 生成 HTML
+        let html = `<table class="table table-hover mb-0"><thead><tr>`;
+        html += `<th scope="col" style="width: 50px;">#</th>`;
+        headers.forEach(h => html += `<th scope="col">${h}</th>`);
+        html += `</tr></thead><tbody>`;
+
+        // 课表特定格式化函数 (保持你之前的 formatTpValue 等)
+        // 这里简化调用，确保之前的 formatTpValue 函数还在你的代码里
+        const tpHeader = headers.find(h => (h + '').includes('上课时间、地点'));
+
+        rows.forEach((row, index) => {
+            html += `<tr><td class="text-secondary">${index + 1}</td>`;
+            headers.forEach(key => {
+                let val = row[key] || '';
+                // 成绩变红逻辑
+                if ((key.includes('成绩') || key.includes('分数')) && !isNaN(val) && val < 60) {
+                    val = `<span class="text-danger fw-bold">${val}</span>`;
+                }
+                // 课表格式化
+                if (currentType === 'schedule' && tpHeader && key === tpHeader) {
+                     if (typeof formatTpValue === 'function') val = formatTpValue(val);
+                }
+                html += `<td>${val}</td>`;
+            });
+            html += `</tr>`;
+        });
+
+        html += `</tbody></table>`;
+        container.innerHTML = html;
+    }
+
+        const formatTpItem = (s) => {
+            const x = String(s || '').trim();
+            
+            // ==================== 修改 1：定义严格的教室匹配正则 ====================
+            // 解释：
+            // 1. [JAYjay]\d{3}  -> 匹配 J, A, Y 开头后跟3位数字 (如 J307, A201)
+            // 2. [1-9]\d{3}     -> 匹配 1-9 开头后跟3位数字 (纯数字贝克楼，严格限制4位，如 9101)
+            // 3. ...[室场]...   -> 保持原有的中文地点匹配
+            // 注意：去掉了原本贪婪的 \d{4,}，防止将 "91011" 作为一个整体匹配
+            const locationRegexStr = '([JAYjay]\\d{3}|[1-9]\\d{3}|[一二三四五六七八九十百千]+[室场]|\\d+[楼]\\d+[室])';
+            const locationPattern = new RegExp(locationRegexStr, 'g');
+            
+            let locations = x.match(locationPattern) || [];
+            
+            // 如果有地点，尝试分割不同的时间段
+            if (locations.length > 0) {
+                const timePattern = /([0-9\-,，]+周)\s*(星期[一二三四五六日])\s*(上午|下午|晚上)?\s*([0-9、\-]+节)/g;
+                let timeMatches = [];
+                let match;
+                
+                while ((match = timePattern.exec(x)) !== null) {
+                    timeMatches.push({
+                        week: match[1],
+                        day: match[2],
+                        timeOfDay: match[3] || '',
+                        section: match[4]
+                    });
+                }
+                
+                if (timeMatches.length > 0) {
+                    const result = [];
+                    timeMatches.forEach((time, index) => {
+                        const timeOfDayPart = time.timeOfDay ? `${time.timeOfDay} ` : '';
+                        const timeStr = `<span class="time-slot">${time.week} ${time.day} ${timeOfDayPart}${time.section}</span>`;
+                        
+                        let loc = '';
+                        if (index < locations.length) {
+                            // 提取匹配到的地点（由于正则限制了4位，即使原文本是91011，这里也只会取到9101）
+                            const cleanLocation = String(locations[index]).trim();
+                            loc = ` <span class="location">${cleanLocation}</span>`;
+                        }
+                        result.push(timeStr + loc);
+                    });
+                    return result.join('\u003cbr\u003e');
+                }
+            }
+            
+            // ==================== 修改 2：增强空格分隔逻辑 ====================
+            let normalizedX = x.replace(/周([星期])/g, '周 $1');
+            normalizedX = normalizedX.replace(/([星期][一二三四五六日])(上午|下午|晚上)?/g, '$1 $2');
+            normalizedX = normalizedX.replace(/([上午|下午|晚上])(\d+)/g, '$1 $2');
+            
+            // 旧逻辑：normalizedX.replace(/(\d+节)([A-Za-z]\d+)/g, '$1 $2');
+            // 新逻辑：在“节”和“任何字母或数字”之间加空格，确保 "4节9101" 变成 "4节 9101"
+            normalizedX = normalizedX.replace(/(\d+节)([A-Za-z0-9])/g, '$1 $2'); 
+            
+            normalizedX = normalizedX.replace(/\s+/g, ' ').trim();
+            
+            // ==================== 修改 3：更新完整匹配模式 ====================
+            // 使用上面定义的严格地点正则构建完整匹配模式
+            const fullPattern = new RegExp(`^([0-9\\-,，]+周)\\s*(星期[一二三四五六日])\\s*(上午|下午|晚上)?\\s*([0-9、\\-]+节)\\s*${locationRegexStr}?$`);
+            
+            let m = normalizedX.match(fullPattern);
+            
+            if (m) {
+                const week = m[1];
+                const day = m[2];
+                const timeOfDay = (m[3] || '').trim();
+                const section = m[4];
+                const location = m[5] || ''; // 这里是第5个捕获组，对应 locationRegexStr
+                
+                let timePart = `${week} ${day}`;
+                if (timeOfDay) timePart += ` ${timeOfDay}`;
+                timePart += ` ${section}`;
+                
+                const timeStr = `<span class="time-slot">${timePart}</span>`;
+                
+                let locationStr = '';
+                if (location) {
+                    locationStr = ` <span class="location">${location}</span>`;
+                }
+                
+                return timeStr + locationStr;
+            }
+            
+            // 兜底逻辑
+            const locationOnlyPattern = new RegExp(locationRegexStr);
+            const locationMatch = normalizedX.match(locationOnlyPattern);
+            const timePatternRef = /^([0-9\-,，]+周)\s*(星期[一二三四五六日])\s*(上午|下午|晚上)?\s*([0-9、\-]+节)/;
+            m = normalizedX.match(timePatternRef);
+            
+            if (m) {
+                const week = m[1];
+                const day = m[2];
+                const timeOfDay = (m[3] || '').trim();
+                const section = m[4];
+                
+                let timePart = `${week} ${day}`;
+                if (timeOfDay) timePart += ` ${timeOfDay}`;
+                timePart += ` ${section}`;
+                
+                let result = `<span class="time-slot">${timePart}</span>`;
+                if (locationMatch) {
+                    result += ` <span class="location">${locationMatch[0]}</span>`;
+                }
+                return result;
+            }
+            
+            if (locationMatch && normalizedX.length <= 15) {
+                return `<span class="location">${locationMatch[0]}</span>`;
+            }
+            
+            return normalizedX;
+        };
+        
+        const formatTpValue = (val) => {
+            // 分割处理课程时间地点信息
+            const text = String(val || '').replace(/\r/g, '\n').replace(/\s+/g, ' ').trim();
+            
+            let items = [];
+            
+            // 首先尝试按换行分割
+            const lines = text.split('\n').map(v => v.trim()).filter(Boolean);
+            
+            // 定义严格的地点匹配正则（与 formatTpItem 保持一致）
+            // 1. J/A/Y + 3位数字
+            // 2. 1-9 + 3位数字 (修复了吞掉下一条课程开头数字的问题)
+            // 3. 中文地点
+            const locationRegexStr = '([JAYjay]\\d{3}|[1-9]\\d{3}|[一二三四五六七八九十百千]+[室场]|\\d+[楼]\\d+[室])';
+            
+            // 对每一行进行处理
+            lines.forEach(line => {
+                // 按分号分割
+                const subItems = line.split(/[；;]/).map(v => v.trim()).filter(Boolean);
+                
+                subItems.forEach(subItem => {
+                    // 尝试识别包含多个时间段的复杂情况
+                    // 使用构造函数创建正则，以便插入变量
+                    const complexPattern = new RegExp(`([0-9\\-,，]+周)\\s*(星期[一二三四五六日])\\s*(上午|下午|晚上)?\\s*([0-9、\\-]+节)\\s*${locationRegexStr}`, 'g');
+                    
+                    let complexMatches = [];
+                    let match;
+                    
+                    // 收集所有匹配的时间段-地点对
+                    while ((match = complexPattern.exec(subItem)) !== null) {
+                        complexMatches.push({
+                            week: match[1], 
+                            day: match[2],
+                            timeOfDay: match[3] || '',
+                            section: match[4],
+                            location: match[5] // 对应 locationRegexStr 的捕获组
+                        });
+                    }
+                    
+                    if (complexMatches.length > 0) {
+                        // 如果找到多个时间段-地点对，分别处理
+                        complexMatches.forEach(m => {
+                            const timeOfDayPart = m.timeOfDay ? `${m.timeOfDay} ` : '';
+                            items.push(`${m.week} ${m.day} ${timeOfDayPart}${m.section} ${m.location}`);
+                        });
+                    } else {
+                        // 否则按普通项目处理
+                        const normalizedWeekItem = subItem.replace(/周(-)/g, '周 ').trim();
+                        items.push(normalizedWeekItem);
+                    }
+                });
+            });
+            
+            // 去重
+            const uniq = Array.from(new Set(items));
+            
+            // 尝试按周次和星期进行分组
+            const groupedItems = {};
+            
+            uniq.forEach(item => {
+                // 提取周次作为分组键
+                const weekMatch = item.match(/^([0-9]+(?:[-－][0-9]+)?(?:[ ,，][0-9]+(?:[-－][0-9]+)?)*)周/);
+                // 如果 weekMatch 匹配成功，就用周次做标题；否则归为“其他”
+                const key = weekMatch ? weekMatch[1] + '周' : '其他';
+                
+                if (!groupedItems[key]) {
+                    groupedItems[key] = [];
+                }
+                groupedItems[key].push(item);
+            });
+            
+            // 生成最终的HTML
+            let result = '';
+            const keys = Object.keys(groupedItems).sort(); // 简单的字符串排序
+            
+            // 优化排序逻辑：尝试把数字大的周次或"其他"放后面，这里暂时保持简单排序
+            
+            if (keys.length > 1) {
+                keys.forEach(key => {
+                    result += `<div class="schedule-group">`;
+                    result += `<div class="group-title">${key}:</div>`;
+                    const formattedItems = groupedItems[key].map(formatTpItem);
+                    result += `<div class="group-content">${formattedItems.join('<br>')}</div>`;
+                    result += `</div>`;
+                });
+            } else if (keys.length === 1) {
+                const key = keys[0];
+                result += `<div class="schedule-group">`;
+                result += `<div class="group-title">${key}:</div>`;
+                const formattedItems = groupedItems[key].map(formatTpItem);
+                result += `<div class="group-content">${formattedItems.join('<br>')}</div>`;
+                result += `</div>`;
+            } else {
+                result = uniq.map(formatTpItem).join('<br>');
+            }
+            
+            return result;
+        };
+
+    function groupScheduleRows(rows, headers) {
+        const nameKey = headers.find(h => (h + '').includes('课程名称')) || '课程名称';
+        const teacherKey = headers.find(h => (h + '').includes('任课教师')) || '任课教师';
+        const timePlaceKey = headers.find(h => (h + '').includes('上课时间、地点'));
+        const timeKey = headers.find(h => (h + '').includes('上课时间'));
+        const placeKey = headers.find(h => (h + '').includes('地点'));
+        const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+        const isTimeLike = s => /(周|星期|节)/.test(String(s || ''));
+        const isPlaceLike = s => /([A-Za-z]\d{3,}|\d{3,}|楼|教室)/.test(String(s || ''));
+        const isNoteLike = s => /(请查看|说明|在线课程修读|选修课在线课程)/.test(String(s || ''));
+        const compactPeriods = s => {
+            // 保留顿号、逗号和中文顿号，只替换不合适的分隔符
+            return String(s || '').replace(/(上午|下午|晚上)?\s*(\d+)\s*[；;，,]\s*(\d+)\s*节/g, (m, apm, a, b) => {
+                const pre = apm ? apm : '';
+                return `${pre}${pre? '': ''}${a}、${b}节`;
+            });
+        };
+        const cleanupTimePlace = s => {
+            let tp = norm(compactPeriods(s));
+            if (!tp) return '';
+            const parts = tp.split('；').map(x => norm(x)).filter(Boolean);
+            const uniq = Array.from(new Set(parts));
+            return uniq.join('；');
+        };
+        const extractTimePlaceAndNotes = obj => {
+            let tp = '';
+            let notes = [];
+            const tp0 = norm(obj[timePlaceKey]);
+            const t0 = norm(obj[timeKey]);
+            const p0 = norm(obj[placeKey]);
+            if (tp0) tp = tp0;
+            else if (t0 || p0) tp = [t0, p0].filter(Boolean).join(' ');
+            const vals = Object.values(obj).map(v => norm(v));
+            vals.forEach(v => { if (isNoteLike(v)) notes.push(v); });
+            return { tp: cleanupTimePlace(tp), notes };
+        };
+        const splitTimes = s => {
+            const t = String(s || '').replace(/\r/g, '\n');
+            return t.split(/\n+/).map(x => cleanupTimePlace(x)).map(x => norm(x)).filter(Boolean);
+        };
+        const kName = timePlaceKey || (timeKey && placeKey ? (timeKey + '、' + placeKey) : '上课时间、地点');
+        const kNote = '备注';
+        const map = new Map();
+        let lastKey = null;
+
+        rows.forEach(r => {
+            const name = norm(r[nameKey]);
+            const teacher = norm(r[teacherKey]);
+            const { tp, notes } = extractTimePlaceAndNotes(r);
+            const values = Object.values(r).map(v => norm(v));
+            const emptyCount = values.filter(v => !v).length;
+            const isContinuation = (!name && !teacher) || (isTimeLike(name) || isPlaceLike(teacher) || isNoteLike(teacher)) || (emptyCount >= Math.max(2, Math.floor(values.length * 0.6)) && (tp || (notes && notes.length)));
+            if (isContinuation) {
+                if (lastKey && tp) {
+                    const basePrev = map.get(lastKey);
+                    splitTimes(tp).forEach(x => basePrev[kName].add(x));
+                    (notes || []).forEach(n => basePrev[kNote].add(n));
+                }
+                return;
+            }
+            const key = `${name}__${teacher}`;
+            if (!map.has(key)) {
+                const base = {};
+                headers.forEach(h => {
+                    if (h === kName) return;
+                    base[h] = norm(r[h]);
+                });
+                base[kName] = new Set();
+                base[kNote] = new Set();
+                splitTimes(tp).forEach(x => base[kName].add(x));
+                (notes || []).forEach(n => base[kNote].add(n));
+                map.set(key, base);
+            } else {
+                const base = map.get(key);
+                headers.forEach(h => {
+                    if (h === kName) return;
+                    if (!base[h]) base[h] = norm(r[h]);
+                });
+                splitTimes(tp).forEach(x => base[kName].add(x));
+                (notes || []).forEach(n => base[kNote].add(n));
+            }
+            lastKey = key;
+        });
+
+        const result = Array.from(map.values()).map(obj => {
+            const arr = Array.from(obj[kName]);
+            obj[kName] = arr.join('；');
+            const noteArr = Array.from(obj[kNote] || []);
+            obj[kNote] = noteArr.join('；');
+            return obj;
+        });
+        return result;
+    }
+</script>
+</body>
+</html>
